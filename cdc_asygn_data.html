@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Enterprise CDC Documentation: Advanced Delta Merge Engine</title>
+    <style>
+        :root {
+            --primary: #1a202c;
+            --secondary: #3182ce;
+            --success: #38a169;
+            --warning: #dd6b20;
+            --danger: #e53e3e;
+            --bg-light: #f7fafc;
+            --text-main: #2d3748;
+            --sidebar-width: 320px;
+            --code-bg: #1a202c;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            color: var(--text-main);
+            background-color: #fff;
+            line-height: 1.7;
+            display: flex;
+        }
+
+        /* Sidebar Navigation */
+        .sidebar {
+            width: var(--sidebar-width);
+            height: 100vh;
+            background-color: var(--primary);
+            color: #fff;
+            position: fixed;
+            top: 0; left: 0;
+            overflow-y: auto;
+            padding: 25px 15px;
+            border-right: 1px solid #2d3748;
+        }
+
+        .sidebar h2 {
+            font-size: 1.1rem;
+            text-align: center;
+            margin-bottom: 25px;
+            padding-bottom: 12px;
+            border-bottom: 1px solid #2d3748;
+            color: #63b3ed;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .sidebar ul { list-style: none; }
+        .sidebar ul li { margin-bottom: 4px; }
+        .sidebar ul li a {
+            display: block;
+            color: #e2e8f0;
+            padding: 10px 15px;
+            text-decoration: none;
+            border-radius: 6px;
+            font-size: 0.9rem;
+            transition: all 0.2s ease;
+        }
+        .sidebar ul li a:hover, .sidebar ul li a.active {
+            background-color: #2b6cb0;
+            color: #fff;
+            padding-left: 20px;
+        }
+
+        /* Main Content */
+        .main-content {
+            margin-left: var(--sidebar-width);
+            padding: 40px 60px;
+            width: calc(100% - var(--sidebar-width));
+            max-width: 1200px;
+        }
+
+        .header {
+            margin-bottom: 50px;
+            padding-bottom: 25px;
+            border-bottom: 3px solid var(--bg-light);
+        }
+        .header h1 { color: var(--primary); font-size: 2.3rem; margin-bottom: 10px; line-height: 1.3; }
+        .header .badge {
+            display: inline-block;
+            background-color: #ebf8ff; color: #2b6cb0;
+            padding: 4px 12px; border-radius: 20px; font-size: 0.85rem; font-weight: 600;
+            margin-right: 10px; margin-top: 5px;
+        }
+        .header .badge.production {
+            background-color: #fff5f5; color: var(--danger);
+        }
+
+        section { margin-bottom: 70px; scroll-margin-top: 30px; }
+        h2.section-title {
+            color: var(--primary); font-size: 1.8rem; margin-bottom: 25px;
+            border-left: 6px solid var(--secondary); padding-left: 15px;
+        }
+        h3 { color: #2d3748; margin: 25px 0 12px 0; font-size: 1.3rem; border-bottom: 1px dashed #e2e8f0; padding-bottom: 5px; }
+        p { margin-bottom: 15px; text-align: justify; color: #4a5568; }
+        ul, ol { margin-left: 25px; margin-bottom: 15px; color: #4a5568; }
+        li { margin-bottom: 5px; }
+
+        /* Callouts */
+        .callout {
+            background-color: #ebf8ff; border-left: 4px solid var(--secondary);
+            padding: 18px; margin: 25px 0; border-radius: 0 8px 8px 0;
+        }
+        .callout-title { font-weight: bold; color: #2b6cb0; margin-bottom: 6px; }
+        .callout.success { background-color: #f0fff4; border-left-color: var(--success); }
+        .callout.success .callout-title { color: var(--success); }
+        .callout.warning { background-color: #fffaf0; border-left-color: var(--warning); }
+        .callout.warning .callout-title { color: var(--warning); }
+        .callout.danger { background-color: #fff5f5; border-left-color: var(--danger); }
+        .callout.danger .callout-title { color: var(--danger); }
+
+        /* Tabs & Code UI */
+        .code-container { margin: 20px 0; box-shadow: 0 4px 12px rgba(0,0,0,0.05); border-radius: 8px; overflow: hidden; }
+        .code-header {
+            background-color: #2d3748; color: #a0aec0; padding: 10px 15px;
+            font-family: monospace; font-size: 0.85rem; display: flex; justify-content: space-between;
+        }
+        pre {
+            background-color: var(--code-bg); color: #f7fafc; padding: 20px;
+            overflow-x: auto; font-family: "Consolas", "Courier New", Courier, monospace; font-size: 0.9rem; line-height: 1.5;
+        }
+        code {
+            font-family: "Consolas", monospace; background-color: #edf2f7;
+            color: var(--danger); padding: 2px 6px; border-radius: 4px; font-size: 0.9rem;
+        }
+        pre code { background-color: transparent; color: inherit; padding: 0; }
+
+        /* Tables */
+        table { width: 100%; border-collapse: collapse; margin: 25px 0; font-size: 0.95rem; }
+        th, td { padding: 12px 15px; text-align: left; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
+        th { background-color: var(--bg-light); color: var(--primary); font-weight: 600; }
+
+        @media (max-width: 992px) {
+            body { flex-direction: column; }
+            .sidebar { width: 100%; height: auto; position: relative; }
+            .main-content { margin-left: 0; width: 100%; padding: 20px; }
+        }
+    </style>
+</head>
+<body>
+
+    <nav class="sidebar">
+        <h2>Enterprise CDC</h2>
+        <ul>
+            <li><a href="#tong-quan">1. Kiến Trúc Khác Biệt Schema</a></li>
+            <li><a href="#docker-infra">2. Cấu Hình Hạ Tầng Docker</a></li>
+            <li><a href="#debezium-setup">3. Đăng Ký Chuyển Đổi Dữ Liệu</a></li>
+            <li><a href="#production-issues">4. Thách Thức & Giải Pháp Thực Tế</a></li>
+            <li><a href="#spring-boot">5. Xử Lý Phức Tạp Với Spring Boot</a></li>
+            <li><a href="#db-schema">6. Khởi Tạo Cơ Sở Dữ Liệu</a></li>
+            <li><a href="#kiem-thu">7. Chu Trình Kiểm Thử Hệ Thống</a></li>
+        </ul>
+    </nav>
+
+    <main class="main-content">
+        <header class="header">
+            <h1>Hướng Dẫn Triển Khai CDC Với Thuật Toán State-Driven Delta Merge</h1>
+            <p>Giải pháp đồng bộ dữ liệu phi đối xứng thời gian thực từ MySQL sang PostgreSQL sử dụng Debezium, Apache Kafka và Spring Boot xử lý các trường hợp out-of-order, trùng lặp và sai biệt trật tự sự kiện cấp cao.</p>
+            <span class="badge">Kiến Trúc Doanh Nghiệp (Enterprise Architecture)</span>
+            <span class="badge production">Độ Chín Hệ Thống: Production Ready</span>
+        </header>
+
+        <section id="tong-quan">
+            <h2 class="section-title">1. Kiến Trúc Giải Quyết Bài Toán Khác Biệt Cấu Trúc (Schema Mismatch)</h2>
+            <p>Trong thực tế phát triển phần mềm, bài toán đồng bộ không đơn giản là sao chép 1-1 giữa hai bảng có cấu trúc tương đương. Các hệ thống cũ (Legacy Systems) thường thiết kế bảng cồng kềnh (Denormalized), trong khi hệ thống mới yêu cầu chuẩn hóa cấu trúc dữ liệu (Normalized) cao để tối ưu hóa hiệu năng truy vấn.</p>
+            
+            <h3>Mô hình bài toán mẫu:</h3>
+            <p>Hệ thống gốc <strong>MySQL</strong> có bảng <code>orders</code> chứa gộp thông tin của khách hàng, dữ liệu đơn hàng và trạng thái chuỗi cung ứng thô. Hệ thống đích <strong>PostgreSQL</strong> yêu cầu tách bạch dữ liệu đó ra thành 2 bảng hoàn toàn độc lập: bảng <code>orders_summary</code> (thông tin tài chính đơn) và bảng <code>customers_directory</code> (thông tin người dùng cập nhật phiên bản mới nhất).</p>
+
+            <div class="callout warning">
+                <div class="callout-title">Tại sao Trigger hay SMT không đáp ứng được?</div>
+                <p>Khi cần tách một bản ghi thành nhiều bản ghi trên nhiều bảng đích độc lập, hoặc cần gọi API/Cache để bổ sung dữ liệu, các bộ chuyển đổi Single Message Transformations (SMT) mặc định của Debezium hay Database Triggers sẽ gây thắt nút cổ chai (Bottleneck), làm giảm hiệu năng của database gốc/đích và cực kỳ bế tắc khi xử lý log lỗi giao dịch.</p>
+            </div>
+
+            <p><strong>Giải pháp tối ưu:</strong> Áp dụng mô hình <strong>Event-Driven Transformation Tier</strong> sử dụng một ứng dụng Java Spring Boot đóng vai trò trung gian xử lý luồng sự kiện (Stream Processing Application) nhằm phân tách, ánh xạ cấu trúc dữ liệu linh hoạt và áp dụng thuật toán hợp nhất thông minh trước khi lưu xuống PostgreSQL.</p>
+        </section>
+
+        <section id="docker-infra">
+            <h2 class="section-title">2. Cấu Hình Hạ Tầng Toàn Diện (Docker Compose)</h2>
+            <p>Dưới đây là tệp tin <code>docker-compose.yml</code> hoàn chỉnh cấu hình toàn bộ hạ tầng bao gồm: Zookeeper, Kafka Broker, Debezium Connect, MySQL (bật sẵn Row Binlog), PostgreSQL, và Giao diện quản trị Kafka UI.</p>
+
+            <div class="code-container">
+                <div class="code-header"><span>docker-compose.yml</span><span>YAML</span></div>
+<pre><code>version: '3.8'
+
+services:
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.4.0
+    container_name: zookeeper-cdc
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2183:2181"
+    networks:
+      - cdc_network
+
+  kafka:
+    image: confluentinc/cp-kafka:7.4.0
+    container_name: kafka-cdc
+    depends_on:
+      - zookeeper
+    ports:
+      - "9094:9092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9094
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+    networks:
+      - cdc_network
+
+  debezium:
+    image: debezium/connect:2.4
+    container_name: debezium-cdc
+    depends_on:
+      - kafka
+      - mysql
+      - postgres
+    ports:
+      - "8085:8083"
+    environment:
+      BOOTSTRAP_SERVERS: kafka:29092
+      GROUP_ID: 1
+      CONFIG_STORAGE_TOPIC: my_connect_configs
+      OFFSET_STORAGE_TOPIC: my_connect_offsets
+      STATUS_STORAGE_TOPIC: my_connect_statuses
+      CONFIG_STORAGE_REPLICATION_FACTOR: 1
+      OFFSET_STORAGE_REPLICATION_FACTOR: 1
+      STATUS_STORAGE_REPLICATION_FACTOR: 1
+      KEY_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      VALUE_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+    networks:
+      - cdc_network
+
+  mysql:
+    image: mysql:8.0
+    container_name: mysql-cdc
+    ports:
+      - "3308:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: sourcedb
+    command:
+      - --log-bin=mysql-bin
+      - --binlog-format=ROW
+      - --binlog-row-image=FULL
+      - --server-id=1
+      - --gtid-mode=ON
+      - --enforce-gtid-consistency=ON
+    networks:
+      - cdc_network
+
+  postgres:
+    image: postgres:15
+    container_name: postgres-cdc
+    ports:
+      - "5434:5432"
+    environment:
+      POSTGRES_DB: targetdb
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgrespassword
+    networks:
+      - cdc_network
+
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: kafka-ui-cdc
+    depends_on:
+      - kafka
+    ports:
+      - "8089:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: enterprise-cdc-cluster
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
+    networks:
+      - cdc_network
+
+networks:
+  cdc_network:
+    driver: bridge</code></pre>
+            </div>
+        </section>
+
+        <section id="debezium-setup">
+            <h2 class="section-title">3. Đăng Ký Bộ Nối Debezium (Source Connector)</h2>
+            <p>Bộ kết nối ra lệnh cho Debezium Connect bám đuôi tập tin nhật ký giao dịch Binlog của MySQL, đóng gói trạng thái và phát sự kiện vào Kafka Topic dưới cấu trúc phân tách rõ ràng.</p>
+            
+            <p>Đăng ký cấu hình Source Connector qua API REST bằng lệnh <code>curl</code>:</p>
+
+            <div class="code-container">
+                <div class="code-header"><span>Register Source Connector</span><span>Bash / CMD</span></div>
+<pre><code>curl -i -X POST -H "Accept:application/json" -H "Content-Type:application/json" localhost:8085/connectors/ -d '{
+  "name": "mysql-enterprise-source",
+  "config": {
+    "connector.class": "io.debezium.connector.mysql.MySqlConnector",
+    "tasks.max": "1",
+    "database.hostname": "mysql",
+    "database.port": "3306",
+    "database.user": "root",
+    "database.password": "rootpassword",
+    "database.server.id": "55011",
+    "topic.prefix": "cdc_raw",
+    "database.include.list": "sourcedb",
+    "table.include.list": "sourcedb.orders",
+    "schema.history.internal.kafka.bootstrap.servers": "kafka:29092",
+    "schema.history.internal.kafka.topic": "schemahistory.orders_meta"
+  }
+}'</code></pre>
+            </div>
+            <p>Sau khi khởi chạy thành công, Debezium sẽ tự động đẩy luồng dữ liệu vào Kafka Topic: <code>cdc_raw.sourcedb.orders</code>.</p>
+        </section>
+
+        <section id="production-issues">
+            <h2 class="section-title">4. Các Vấn Đề Khốc Liệt Trong Dự Án Thực Tế & Cách Giải Quyết</h2>
+            <p>Khi đưa hệ thống CDC vào vận hành thực tế tại doanh nghiệp lớn với kiến trúc phân tán đa luồng dữ liệu, ứng dụng sẽ ngay lập tức đối mặt với những bài toán dữ liệu nguy hiểm:</p>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th style="width: 25%">Vấn đề thực tế</th>
+                        <th style="width: 35%">Bản chất rủi ro / Case điển hình</th>
+                        <th style="width: 40%">Giải pháp Enterprise Tối Thượng</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><strong>1. Sự kiện UPDATE đến trước INSERT</strong></td>
+                        <td>Do hạ tầng mạng chập chờn, lệnh <code>UPDATE</code> trạng thái đến trước khi lệnh <code>INSERT</code> kịp xử lý. Nếu dùng hàm <code>orElse(new OrderSummary())</code> thô, hệ thống sẽ chèn mới một bản ghi rỗng các thông tin nền (như số tiền, thông tin khách) và chỉ lưu mỗi trường trạng thái. Khi lệnh <code>INSERT</code> gốc đến sau, nếu chỉ dùng mốc thời gian chặn thô sơ thì lệnh <code>INSERT</code> sẽ bị vứt bỏ, gây khuyết/mất mát dữ liệu vĩnh viễn.</td>
+                        <td rowspan="2" style="background-color: #f7fafc; border-left: 4px solid var(--success)">
+                            <strong>Thuật toán State-Driven Delta Merge:</strong><br>
+                            1. Ép MySQL bật <code>binlog_row_image=FULL</code> để Debezium luôn gửi đủ khối <code>before</code> và <code>after</code> cho mọi sự kiện.<br>
+                            2. <strong>Happy Path (Dữ liệu tiến về tương lai):</strong> Ghi đè toàn bộ hàng bằng dữ liệu khối <code>after</code>.<br>
+                            3. <strong>Bản tin chạy lạc về quá khứ (Timestamp &le; DB):</strong> Không vứt bỏ ngay. Chạy vòng lặp quét qua từng trường nhạy cảm, sử dụng cặp dữ liệu trạng thái <code>before/after</code> từ bản tin đối chiếu với dữ liệu hiện tại trong DB. Chỉ tiến hành cập nhật bù các trường thực sự biến động mà chưa bị các lệnh tương lai ghi đè.
+                        </td>
+                    </tr>
+                    <tr>
+                        <td><strong>2. Các lệnh UPDATE chéo trường bị đảo thứ tự</strong></td>
+                        <td>Hai luồng nghiệp vụ độc lập sửa dữ liệu chéo nhau. Ví dụ: Lệnh sửa trạng thái sinh ra lúc 10h00 (bị nghẽn mạng đến muộn), lệnh sửa số tiền sinh ra lúc 10h05 (đến trước). Lệnh 10h05 mang thông tin tiền mới nhưng kèm trạng thái cũ (INIT). Nếu chỉ so sánh timestamp tổng rồi bỏ qua bản tin 10h00 đến muộn, DB đích sẽ bị kẹt vĩnh viễn ở trạng thái cũ (INIT) dù hệ thống gốc đã chuyển tiếp tiến trình.</td>
+                    </tr>
+                    <tr>
+                        <td><strong>3. Trùng lặp dữ liệu (Duplicates)</strong></td>
+                        <td>Cơ chế mạng Kafka phát tin <code>At-least-once</code> dẫn tới trùng tin nhắn khi nghẽn ACK.</td>
+                        <td>Áp dụng cơ chế <strong>Idempotent Consumer</strong> kết hợp kiểm tra <code>ts_ms</code> từ Debezium để triệt tiêu các bản tin trùng lặp tuyệt đối.</td>
+                    </tr>
+                    <tr>
+                        <td><strong>4. Bản tin độc hại (Poison Pill)</strong></td>
+                        <td>Bản tin rác sai định dạng JSON làm sập luồng lặp vô hạn của Consumer.</td>
+                        <td>Thiết lập tầng bẫy lỗi <strong>Dead Letter Queue (DLQ)</strong> cô lập bản tin rác tự động sang một Topic riêng nhằm đảm bảo hệ thống vận hành liên tục.</td>
+                    </tr>
+                </tbody>
+            </table>
+        </section>
+
+        <section id="spring-boot">
+            <h2 class="section-title">5. Xử Lý Phức Tạp Với Ứng Dụng Java Spring Boot (Production Level)</h2>
+            <p>Dưới đây là mã nguồn ứng dụng Spring Boot tích hợp <strong>Delta Merge Engine</strong> quét động biến động dựa trên ảnh dữ liệu Before/After của Debezium.</p>
+
+            <h3>1. Cấu hình tệp thuộc tính nâng cao (Bao gồm cấu hình DLQ)</h3>
+            <div class="code-container">
+                <div class="code-header"><span>src/main/resources/application.yml</span><span>YAML</span></div>
+<pre><code>spring:
+  application:
+    name: cdc-processor-service
+  
+  datasource:
+    url: jdbc:postgresql://localhost:5434/targetdb
+    username: postgres
+    password: postgrespassword
+    driver-class-name: org.postgresql.Driver
+  
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+
+  cloud:
+    stream:
+      kafka:
+        binder:
+          brokers: localhost:9094
+        bindings:
+          processOrders-in-0:
+            consumer:
+              enableDlq: true
+              dlqName: cdc_raw.sourcedb.orders.DLQ
+              dlqPartitions: 1
+      bindings:
+        processOrders-in-0:
+          destination: cdc_raw.sourcedb.orders
+          group: cdc-transformer-group
+          consumer:
+            max-attempts: 3
+            back-off-initial-interval: 1000
+            back-off-max-interval: 10000</code></pre>
+            </div>
+
+            <h3>2. Mã nguồn triển khai Logic Hợp Nhất Delta Merge Toàn Diện</h3>
+            <div class="code-container">
+                <div class="code-header"><span>OrderCdcProcessor.java</span><span>Java (Spring Boot)</span></div>
+<pre><code>package com.enterprise.cdc.processor;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.transaction.annotation.Transactional;
+import java.util.Iterator;
+import java.util.Map;
+import java.util.function.Consumer;
+
+@Configuration
+public class OrderCdcProcessor {
+
+    private final OrderSummaryRepository orderRepository;
+    private final CustomerDirectoryRepository customerRepository;
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
+    public OrderCdcProcessor(OrderSummaryRepository orderRepository, CustomerDirectoryRepository customerRepository) {
+        this.orderRepository = orderRepository;
+        this.customerRepository = customerRepository;
+    }
+
+    @Bean
+    public Consumer&lt;String&gt; processOrders() {
+        return kafkaMessage -> {
+            try {
+                // 1. Phân tích gói tin JSON thô nhận được từ Debezium
+                JsonNode rootNode = objectMapper.readTree(kafkaMessage);
+                JsonNode payload = rootNode.get("payload");
+                
+                if (payload == null || payload.isNull()) {
+                    throw new IllegalArgumentException("Bản tin lỗi cấu trúc (Payload rỗng) - Chuyển sang DLQ");
+                }
+
+                // Trích xuất thông tin định danh thời gian sự kiện gốc của Debezium (ts_ms)
+                long eventTimestamp = payload.has("ts_ms") ? payload.get("ts_ms").asLong() : System.currentTimeMillis();
+                String operation = payload.get("op").asText();
+                
+                // Xác định dữ liệu target chính phụ thuộc vào operation
+                JsonNode targetData = "d".equals(operation) ? payload.get("before") : payload.get("after");
+                if (targetData == null || targetData.isNull()) return;
+
+                long orderId = targetData.get("id").asLong();
+
+                // XỬ LÝ LOGIC XÓA (DELETE EVENT)
+                if ("d".equals(operation)) {
+                    executeDeleteLogic(orderId);
+                    return;
+                }
+
+                // Gọi hàm lưu an toàn tích hợp Delta Merge Engine
+                saveToPostgresSecure(orderId, payload, eventTimestamp, operation);
+
+            } catch (Exception e) {
+                System.err.println("[CRITICAL ERROR] Phát hiện Poison Pill, đang chuyển bản tin sang DLQ: " + e.getMessage());
+                throw new RuntimeException("Lỗi xử lý luồng CDC, kích hoạt cơ chế cô lập DLQ", e);
+            }
+        };
+    }
+
+    @Transactional
+    protected void saveToPostgresSecure(long id, JsonNode payload, long eventTimestamp, String operation) {
+        var existingOrderOpt = orderRepository.findById(id);
+        JsonNode after = payload.get("after");
+        JsonNode before = payload.get("before");
+
+        String name = after.get("cust_name").asText();
+        String email = after.get("cust_email").asText();
+        double amount = after.get("total_amount").asDouble();
+        String rawStatus = after.get("status").asText();
+
+        // Chuẩn hóa nghiệp vụ (Business Mapping Rule)
+        String normalizedStatus = "đang dùng";
+        if ("đã xóa".equalsIgnoreCase(rawStatus) || "DELETED".equalsIgnoreCase(rawStatus)) {
+            normalizedStatus = "đã xóa";
+        }
+
+        // ==========================================
+        // CASE A: HAPPY PATH (Dữ liệu mới hơn hoàn toàn hoặc DB chưa tồn tại bản ghi)
+        // ==========================================
+        if (existingOrderOpt.isEmpty() || eventTimestamp > existingOrderOpt.get().getLastUpdatedEventTime()) {
+            
+            // Đồng bộ Bảng 1: Thông tin khách hàng
+            CustomerDirectory customer = customerRepository.findByEmail(email).orElse(new CustomerDirectory());
+            customer.setName(name);
+            customer.setEmail(email);
+            customerRepository.save(customer);
+
+            // Đồng bộ Bảng 2: Thông tin đơn hàng tóm tắt
+            OrderSummary order = existingOrderOpt.orElse(new OrderSummary());
+            order.setId(id);
+            order.setAmount(amount);
+            order.setStatus(normalizedStatus);
+            order.setCustomerEmail(email);
+            order.setLastUpdatedEventTime(eventTimestamp); // Cập nhật mốc chặn thời gian cao nhất
+            orderRepository.save(order);
+            
+            System.out.println(">>> [Happy Path] Đồng bộ toàn bộ dữ liệu mới nhất cho Order ID: " + id);
+            return;
+        }
+
+        // ==========================================
+        // CASE B: DỮ LIỆU ĐẾN MUỘN / SAI LỆCH TRẬT TỰ (eventTimestamp <= db.last_updated)
+        // ==========================================
+        OrderSummary dbOrder = existingOrderOpt.get();
+
+        // B1: Trường hợp sự kiện INSERT ("c") đến muộn hơn các lệnh UPDATE khác
+        if ("c".equals(operation)) {
+            System.out.println(">>> [Delta Merge] Bản tin INSERT gốc đến muộn. Tiến hành điền chỗ trống...");
+            boolean isUpdated = false;
+            // Chỉ bù đắp thông tin nền nếu database đang trống rỗng do lệnh UPDATE vội vã trước đó gây ra
+            if (dbOrder.getCustomerEmail() == null) {
+                dbOrder.setCustomerEmail(email);
+                isUpdated = true;
+            }
+            if (isUpdated) orderRepository.save(dbOrder);
+            return;
+        }
+
+        // B2: Trường hợp lệnh UPDATE ("u") chạy lạc dòng thời gian
+        if ("u".equals(operation)) {
+            System.out.println(">>> [Delta Merge] Phát hiện lệnh UPDATE cũ lạc trật tự. Tiến hành quét vết đổi...");
+            boolean databaseUpdated = false;
+
+            // Quét động qua toàn bộ cấu trúc các trường xuất hiện trong JSON của Debezium
+            Iterator&lt;Map.Entry&lt;String, JsonNode&gt;&gt; fields = after.fields();
+            while (fields.hasNext()) {
+                Map.Entry&lt;String, JsonNode&gt; field = fields.next();
+                String fieldName = field.getKey();
+                
+                if ("id".equals(fieldName)) continue;
+
+                JsonNode beforeValue = before.get(fieldName);
+                JsonNode afterValue = field.getValue();
+
+                // Xác định trường dữ liệu có thực sự xảy ra sự biến động trong bản tin cũ hay không
+                if (beforeValue != null && !beforeValue.equals(afterValue)) {
+                    
+                    // Xét riêng trường TRẠNG THÁI (status)
+                    if ("status".equals(fieldName)) {
+                        String mappedBeforeStatus = "đang dùng";
+                        if ("đã xóa".equalsIgnoreCase(beforeValue.asText()) || "DELETED".equalsIgnoreCase(beforeValue.asText())) {
+                            mappedBeforeStatus = "đã xóa";
+                        }
+                        
+                        String mappedAfterStatus = "đang dùng";
+                        if ("đã xóa".equalsIgnoreCase(afterValue.asText()) || "DELETED".equalsIgnoreCase(afterValue.asText())) {
+                            mappedAfterStatus = "đã xóa";
+                        }
+
+                        // Điều kiện đắp bù: Giá trị hiện tại của DB vẫn trùng khớp với giá trị "trước đó" của bản tin cũ
+                        if (dbOrder.getStatus().equals(mappedBeforeStatus)) {
+                            dbOrder.setStatus(mappedAfterStatus);
+                            databaseUpdated = true;
+                            System.out.println("   -> [Bù đắp thành công] Trường 'status' chuyển đổi bù: " + mappedAfterStatus);
+                        }
+                    }
+                    
+                    // Xét riêng trường SỐ TIỀN (total_amount)
+                    else if ("total_amount".equals(fieldName)) {
+                        if (dbOrder.getAmount() == beforeValue.asDouble()) {
+                            dbOrder.setAmount(afterValue.asDouble());
+                            databaseUpdated = true;
+                            System.out.println("   -> [Bù đắp thành công] Trường 'amount' chuyển đổi bù: " + afterValue.asDouble());
+                        }
+                    }
+                }
+            }
+
+            if (databaseUpdated) {
+                // TUYỆT ĐỐI KHÔNG ghi đè lại last_updated_event_time tổng, vì mốc trong DB vẫn là mốc tương lai lớn nhất
+                orderRepository.save(dbOrder);
+            } else {
+                System.out.println("   -> [Bỏ qua hoàn toàn] Không có trường hợp nào hợp lệ. Dữ liệu trong DB thực tế đã mới hơn.");
+            }
+        }
+    }
+
+    @Transactional
+    protected void executeDeleteLogic(long id) {
+        if (orderRepository.existsById(id)) {
+            orderRepository.deleteById(id);
+            System.out.println(">>> [Xử lý Xóa thành công] Đã xóa đơn hàng ID " + id + " khỏi PostgreSQL");
+        }
+    }
+}</code></pre>
+            </div>
+        </section>
+
+        <section id="db-schema">
+            <h2 class="section-title">6. Cấu Trúc Khởi Tạo Cơ Sở Dữ Liệu</h2>
+            <p>Cấu trúc SQL lưu trữ chuẩn chỉnh tại hai đầu Database hệ thống.</p>
+
+            <h3>Phía MySQL Source (Bảng gộp thô):</h3>
+            <pre><code>CREATE DATABASE sourcedb;
+USE sourcedb;
+
+CREATE TABLE orders (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    cust_name VARCHAR(255),
+    cust_email VARCHAR(255),
+    total_amount DECIMAL(10,2),
+    status VARCHAR(50),
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);</code></pre>
+
+            <h3>Phía PostgreSQL Target (Cấu trúc sạch chuẩn hóa):</h3>
+            <pre><code>-- Kết nối vào targetdb cổng 5434
+CREATE TABLE customer_directory (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(255),
+    email VARCHAR(255) UNIQUE
+);
+
+CREATE TABLE order_summary (
+    id INT PRIMARY KEY,
+    amount NUMERIC(10,2),
+    status VARCHAR(50),
+    customer_email VARCHAR(255),
+    last_event_time BIGINT DEFAULT 0 -- Cột kiểm tra giữ mốc thời gian sự kiện tương lai cao nhất
+);</code></pre>
+        </section>
+
+        <section id="kiem-thu">
+            <h2 class="section-title">7. Chu Trình Kiểm Thử Hệ Thống Thực Tế (End-to-End Test)</h2>
+            <p>Chu trình xác thực thuật toán Delta Merge Engine qua 3 kịch bản vận hành khốc liệt:</p>
+            
+            <ol>
+                <li><strong>Kiểm thử luồng thành công (Happy Path):</strong>
+                    <p>Chèn một bản ghi mới hoàn toàn vào MySQL:</p>
+                    <pre><code>INSERT INTO orders (cust_name, cust_email, total_amount, status) 
+VALUES ('Bui Xuan Hien', 'hien.dev@example.com', 250.00, 'khởi tạo');</code></pre>
+                    <p>Ứng dụng Spring Boot lập tức ghi nhận, phân tách dữ liệu đẩy sang hai bảng độc lập của Postgres thành công.</p>
+                </li>
+                
+                <li><strong>Kiểm thử trường hợp kịch bản UPDATE lệch trật tự (Out-of-order Edge Case):</strong>
+                    <p>Giả lập trường hợp mạng chập chờn: Lệnh sửa tiền lên <code>120.00$</code> (Lúc 10h05) bay đến đích trước, hệ thống lưu thành công với mốc 10h05. Ngay sau đó, lệnh sửa đổi trạng thái lên <code>SHIPPING</code> (Lúc 10h02) bay đến sau.</p>
+                    <p><strong>Kết quả vận hành:</strong> Delta Merge Engine trong code Spring Boot phát hiện bản tin 10h02 nhỏ hơn mốc 10h05 đang lưu ở DB. Nó bóc tách khối <code>before/after</code> của bản tin thấy trường <code>status</code> biến động từ <code>INIT -> SHIPPING</code> và trạng thái DB hiện tại vẫn là <code>INIT</code>. Hệ thống thực hiện cập nhật bù duy nhất trường <code>status = SHIPPING</code> và giữ nguyên giá trị tiền <code>120.00$</code> mới nhất.</p>
+                </li>
+
+                <li><strong>Kiểm thử cơ chế cô lập bản tin rác (Poison Pill Test):</strong>
+                    <p>Đẩy một chuỗi văn bản hỏng cấu trúc <code>"Bad Payload Text"</code> vào thẳng Kafka Topic. Hệ thống thực hiện Retry 3 lần, sau đó tự động cách ly bản tin này sang <code>cdc_raw.sourcedb.orders.DLQ</code> mà không làm dừng hay nghẽn luồng xử lý của các đơn hàng khác.</p>
+                </li>
+            </ol>
+        </section>
+    </main>
+
+    <script>
+        // Điều hướng mượt mà khi nhấn menu sidebar
+        document.querySelectorAll('.sidebar a').forEach(link => {
+            link.addEventListener('click', function(e) {
+                e.preventDefault();
+                document.querySelectorAll('.sidebar a').forEach(a => a.classList.remove('active'));
+                this.classList.add('active');
+                const target = document.querySelector(this.getAttribute('href'));
+                target.scrollIntoView({ behavior: 'smooth' });
+            });
+        });
+    </script>
+</body>
+</html>

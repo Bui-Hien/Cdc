@@ -1,0 +1,31 @@
+spring:
+  application:
+    name: cdc
+  datasource:
+    url: jdbc:mysql://localhost:3306/targetdb?createDatabaseIfNotExist=true
+    username: root
+    password: 123456
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+  cloud:
+    stream:
+      kafka:
+        binder:
+          brokers: localhost:9094
+        bindings:
+          processOrders-in-0:
+            consumer:
+              enableDlq: true
+              dlqName: cdc_raw.sourcedb.orders.DLQ
+              dlqPartitions: 1
+      bindings:
+        processOrders-in-0:
+          destination: cdc_raw.sourcedb.orders
+          group: cdc-transformer-group
+          consumer:
+            max-attempts: 3
+            back-off-initial-interval: 1000
+            back-off-max-interval: 10000
